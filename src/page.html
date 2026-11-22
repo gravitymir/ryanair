@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ryanair: цены</title>
+<style>
+:root {
+  --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e3e6eb;
+  --accent: #073590; --accent-text: #fff; --good: #138a4a; --bad: #c0392b; --warn: #f1c933;
+  --hover: #f0f3f9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b; --card: #1b1f27; --text: #e6e8ec; --muted: #9aa1ad; --line: #2c323d;
+    --accent: #4a7bea; --accent-text: #fff; --good: #3ccf7f; --bad: #ff6b5b; --warn: #f1c933;
+    --hover: #232936;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 22px; margin: 4px 0 12px; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; margin-bottom: 16px; }
+.status { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.status .grow { flex: 1; }
+.muted { color: var(--muted); }
+.err { color: var(--bad); }
+.ok { color: var(--good); }
+button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+  padding: 7px 14px; border-radius: 7px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hover); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.icon { padding: 2px 9px; }
+select, input { font: inherit; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; min-width: 0; }
+label { display: inline-flex; gap: 6px; align-items: center; }
+.dirs { list-style: none; padding: 0; margin: 0 0 14px; }
+.dirs li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.dirs li .grow { flex: 1; }
+.dirs li.off .name { color: var(--muted); text-decoration: line-through; }
+.picker { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: end; }
+.picker .side { display: grid; gap: 6px; }
+.picker .side span { font-size: 13px; color: var(--muted); }
+.picker .arrow { padding-bottom: 8px; color: var(--muted); }
+.settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.settings > div { display: grid; gap: 4px; }
+.settings span { font-size: 13px; color: var(--muted); }
+.row-actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.filters input { flex: 1; min-width: 140px; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.fare { cursor: pointer; }
+tr.fare:hover { background: var(--hover); }
+tr.group td { font-weight: 600; padding-top: 16px; border-bottom: 2px solid var(--line); }
+.down { color: var(--good); }
+.up { color: var(--bad); }
+.tag { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 5px; margin-left: 4px; }
+.tag.low { background: var(--good); color: #fff; }
+tr.chart td { background: var(--hover); white-space: normal; }
+svg.hist { width: 100%; height: 140px; display: block; }
+a { color: var(--accent); }
+table.cal { table-layout: fixed; min-width: 560px; }
+table.cal th:first-child, table.cal td.day { width: 92px; }
+table.cal td { vertical-align: top; padding: 2px 8px; white-space: normal; border-bottom: none; }
+table.cal tr.dstart td { border-top: 1px solid var(--line); padding-top: 5px; }
+a.fl .tm { font-variant-numeric: tabular-nums; min-width: 86px; }
+table.cal tr.month td { font-weight: 600; padding-top: 16px; border-bottom: 2px solid var(--line); }
+table.cal tr.wkend td.day { color: var(--bad); }
+table.cal tr.empty td { padding-top: 2px; padding-bottom: 2px; }
+table.cal tr.empty td.day { color: var(--muted); }
+table.cal tr.today td { background: var(--hover); }
+a.fl { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; color: inherit;
+  text-decoration: none; padding: 2px 0; }
+a.fl:hover { text-decoration: underline; }
+a.fl .ap { font-weight: 600; min-width: 84px; }
+a.fl .pr { font-weight: 700; font-variant-numeric: tabular-nums; }
+a.fl small { font-size: 12px; }
+@media (max-width: 640px) {
+  .picker { grid-template-columns: 1fr; }
+  .picker .arrow { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ryanair: слежение за ценами</h1>
+
+  <section class="card">
+    <div class="status">
+      <div class="grow">
+        <div id="st-last"></div>
+        <div id="st-next" class="muted"></div>
+        <div id="st-tt" class="muted"></div>
+        <div id="st-err" class="err"></div>
+      </div>
+      <div id="st-count" class="muted"></div>
+      <button id="btn-check" class="primary">Проверить сейчас</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Направления</h2>
+    <ul id="dirs" class="dirs"></ul>
+    <div class="picker">
+      <div class="side">
+        <span>Откуда</span>
+        <select id="from-country"></select>
+        <select id="from-airport"></select>
+      </div>
+      <div class="arrow">→</div>
+      <div class="side">
+        <span>Куда <em id="to-hint" class="muted"></em></span>
+        <select id="to-country"></select>
+        <select id="to-airport"></select>
+      </div>
+      <button id="btn-add" class="primary">Добавить</button>
+    </div>
+    <div id="dir-msg" class="muted" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Цены последней проверки</h2>
+    <div class="filters">
+      <select id="f-view"><option value="cal">По дням</option><option value="price">По цене</option></select>
+      <select id="f-dir"></select>
+      <input id="f-text" type="search" placeholder="Город или код аэропорта">
+    </div>
+    <div class="tablewrap" id="cal-wrap">
+      <table class="cal">
+        <thead id="cal-head"></thead>
+        <tbody id="cal-body"></tbody>
+      </table>
+    </div>
+    <div class="tablewrap" id="price-wrap">
+      <table>
+        <thead><tr>
+          <th>Маршрут</th><th>Вылет</th><th class="num">Цена</th><th class="num">Изм.</th>
+          <th class="num">Минимум</th><th></th>
+        </tr></thead>
+        <tbody id="fares"></tbody>
+      </table>
+    </div>
+    <div id="fares-empty" class="muted"></div>
+  </section>
+
+  <section class="card">
+    <h2>Настройки</h2>
+    <div class="settings">
+      <div><span>Дней вперёд</span><input id="s-days" type="number" min="1" max="365"></div>
+      <div><span>Валюта</span>
+        <select id="s-cur"><option>EUR</option><option>PLN</option><option>GBP</option></select></div>
+      <div><span>Проверка 1</span><input id="s-t1" type="time"></div>
+      <div><span>Проверка 2 (можно пусто)</span><input id="s-t2" type="time"></div>
+    </div>
+    <div class="row-actions">
+      <button id="btn-save" class="primary">Сохранить</button>
+      <span id="s-msg"></span>
+    </div>
+    <p class="muted" id="s-path" style="margin:12px 0 0;font-size:13px"></p>
+  </section>
+</main>
+
+<script>
+const RU = { al:"Албания", at:"Австрия", ba:"Босния и Герцеговина", be:"Бельгия", bg:"Болгария",
+  ch:"Швейцария", cy:"Кипр", cz:"Чехия", de:"Германия", dk:"Дания", ee:"Эстония", es:"Испания",
+  fi:"Финляндия", fr:"Франция", gb:"Великобритания", gr:"Греция", hr:"Хорватия", hu:"Венгрия",
+  ie:"Ирландия", it:"Италия", jo:"Иордания", lt:"Литва", lu:"Люксембург", lv:"Латвия", ma:"Марокко",
+  me:"Черногория", mt:"Мальта", nl:"Нидерланды", no:"Норвегия", pl:"Польша", pt:"Португалия",
+  ro:"Румыния", se:"Швеция", sk:"Словакия", tr:"Турция", il:"Израиль", rs:"Сербия", mk:"Северная Македония",
+  si:"Словения", is:"Исландия", ua:"Украина" };
+const WD = ["вс","пн","вт","ср","чт","пт","сб"];
+
+let S = null;              // ответ /api/state
+let FL = [];               // ответ /api/flights: все рейсы окна по дням
+let airports = {};         // code -> {name, city, country, country_name}
+let countries = {};        // code -> название
+let routesCache = {};      // IATA -> Set кодов назначения
+let openChart = null;      // ключ маршрута с открытым графиком
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" } };
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ error: "ответ не JSON" }));
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function countryName(c) { return RU[c] || countries[c] || c.toUpperCase(); }
+function placeName(code) {
+  if (code.length === 2) return countryName(code) + " (все аэропорты)";
+  const a = airports[code];
+  return a ? `${a.name} (${code}), ${countryName(a.country)}` : code;
+}
+function fmtStamp(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+function fmtDepart(s) {
+  if (!s) return "";
+  const [date, time] = s.split("T");
+  const [y, m, d] = date.split("-");
+  const wd = WD[new Date(+y, +m - 1, +d).getDay()];
+  const yy = +y !== new Date().getFullYear() ? "." + y.slice(2) : "";
+  return `${wd} ${d}.${m}${yy} ${time.slice(0, 5)}`;
+}
+function money(v, cur) { return v == null ? "" : v.toFixed(2) + " " + (cur || ""); }
+
+/* ---------- состояние ---------- */
+
+async function loadState() {
+  S = await api("/api/state");
+  await loadFlights();
+  renderStatus(); renderDirs(); renderSettings(); renderFares();
+}
+
+async function loadFlights() {
+  try { FL = await api("/api/flights"); } catch (e) { FL = []; }
+}
+
+// Отпечаток того, от чего зависят рейсы: при его смене - перезагрузить их.
+const flightsStamp = s => s ? [s.last_check, s.timetable?.entries, s.timetable?.oldest,
+  s.timetable?.done, JSON.stringify(s.config)].join("|") : "";
+
+function renderStatus() {
+  $("st-last").textContent = "Последняя проверка: " + fmtStamp(S.last_check);
+  const times = S.config.check_at.join(" и ");
+  $("st-next").textContent = `По расписанию в ${times}; следующая: ${fmtStamp(S.next_check)}`;
+  $("st-err").textContent = S.last_error ? `Ошибка ${fmtStamp(S.last_error.at)}: ${S.last_error.text}` : "";
+  $("st-count").textContent = `Сегодня проверок: ${S.checks_today} из ${S.max_per_day}`;
+  const tt = S.timetable || {};
+  $("st-tt").textContent = tt.running && tt.total
+    ? `Расписание рейсов: загружаю ${tt.done} из ${tt.total}…`
+    : tt.error ? `Расписание рейсов: ошибка — ${tt.error}`
+    : tt.entries ? `Расписание рейсов: обновлено ${fmtStamp(tt.oldest)}, обновляется раз в неделю`
+    : "Расписание рейсов: ещё не загружено";
+  $("st-tt").className = tt.error && !tt.running ? "err" : "muted";
+  const n = S.config.directions.filter(d => d.enabled).length;
+  const btn = $("btn-check");
+  btn.textContent = S.checking ? "Проверяю…" : `Проверить сейчас (${n} запр.)`;
+  btn.disabled = S.checking || n === 0 || S.checks_today >= S.max_per_day;
+  btn.title = S.checks_today >= S.max_per_day ? "Дневной лимит исчерпан" : "";
+}
+
+$("btn-check").onclick = async () => {
+  const btn = $("btn-check");
+  btn.disabled = true; btn.textContent = "Проверяю…";
+  try { S = await api("/api/check", {}); openChart = null; }
+  catch (e) { alert(e.message); S = await api("/api/state"); }
+  await loadFlights();
+  renderStatus(); renderFares(); renderDirs();
+};
+
+/* ---------- направления ---------- */
+
+function renderDirs() {
+  const ul = $("dirs");
+  ul.innerHTML = "";
+  if (!S.config.directions.length) ul.innerHTML = `<li class="muted">Направлений нет — добавьте ниже.</li>`;
+  S.config.directions.forEach((d, i) => {
+    const count = S.prices.filter(p => p.dir === `${d.from} -> ${d.to}`).length;
+    const li = document.createElement("li");
+    if (!d.enabled) li.className = "off";
+    li.innerHTML = `<input type="checkbox" ${d.enabled ? "checked" : ""} title="Проверять">
+      <span class="grow name">${esc(placeName(d.from))} → ${esc(placeName(d.to))}</span>
+      <span class="muted">${count ? count + " маршр." : ""}</span>
+      <button class="icon" title="Удалить">×</button>`;
+    li.querySelector("input").onchange = e => saveDirs(ds => { ds[i].enabled = e.target.checked; });
+    li.querySelector("button").onclick = () => {
+      if (confirm("Удалить направление?\n" + placeName(d.from) + " → " + placeName(d.to)))
+        saveDirs(ds => { ds.splice(i, 1); });
+    };
+    ul.appendChild(li);
+  });
+}
+
+async function saveDirs(change) {
+  const cfg = structuredClone(S.config);
+  change(cfg.directions);
+  try { S = await api("/api/config", cfg); $("dir-msg").textContent = ""; }
+  catch (e) { $("dir-msg").textContent = "Не сохранено: " + e.message; }
+  await loadFlights();
+  renderStatus(); renderDirs(); renderFares();
+}
+
+function fillCountry(sel, allowed) {
+  const prev = sel.value;
+  const codes = Object.keys(countries).filter(c => !allowed || allowed.has(c))
+    .sort((a, b) => countryName(a).localeCompare(countryName(b), "ru"));
+  sel.innerHTML = codes.map(c => `<option value="${c}">${esc(countryName(c))}</option>`).join("");
+  if (codes.includes(prev)) sel.value = prev;
+}
+function fillAirport(sel, country, allowed) {
+  const prev = sel.value;
+  const list = Object.entries(airports)
+    .filter(([code, a]) => a.country === country && (!allowed || allowed.has(code)))
+    .sort((a, b) => a[1].name.localeCompare(b[1].name));
+  sel.innerHTML = `<option value="">Все аэропорты страны</option>` +
+    list.map(([code, a]) => `<option value="${code}">${esc(a.name)} (${code})</option>`).join("");
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+async function routesFrom(iata) {
+  if (!routesCache[iata]) {
+    try { routesCache[iata] = new Set(await api("/api/routes?from=" + iata)); }
+    catch (e) { $("dir-msg").textContent = "Маршруты не загрузились: " + e.message; return null; }
+  }
+  return routesCache[iata];
+}
+
+// «Куда»: если выбран конкретный аэропорт вылета - только реальные маршруты из него.
+async function updateTo() {
+  const fromAp = $("from-airport").value;
+  let allowedAp = null, allowedC = null;
+  if (fromAp) {
+    $("to-hint").textContent = "(только куда летают из " + fromAp + ")";
+    allowedAp = await routesFrom(fromAp);
+    if (allowedAp) allowedC = new Set([...allowedAp].map(c => airports[c]?.country).filter(Boolean));
+  } else {
+    $("to-hint").textContent = "";
+  }
+  fillCountry($("to-country"), allowedC);
+  fillAirport($("to-airport"), $("to-country").value, allowedAp);
+}
+
+$("from-country").onchange = () => { fillAirport($("from-airport"), $("from-country").value); updateTo(); };
+$("from-airport").onchange = updateTo;
+$("to-country").onchange = updateTo;
+
+$("btn-add").onclick = () => {
+  const from = $("from-airport").value || $("from-country").value;
+  const to = $("to-airport").value || $("to-country").value;
+  if (!from || !to) return;
+  if (S.config.directions.some(d => d.from === from && d.to === to)) {
+    $("dir-msg").textContent = "Такое направление уже есть."; return;
+  }
+  saveDirs(ds => { ds.push({ from, to, enabled: true }); });
+};
+
+async function loadAirports() {
+  try {
+    const list = await api("/api/airports");
+    for (const a of list) { airports[a.code] = a; countries[a.country] = a.country_name; }
+  } catch (e) {
+    $("dir-msg").textContent = "Список аэропортов не загрузился: " + e.message;
+  }
+  fillCountry($("from-country"));
+  if (countries.ie) $("from-country").value = "ie";
+  fillAirport($("from-airport"), $("from-country").value);
+  await updateTo();
+  if (countries.pl && !$("from-airport").value) { $("to-country").value = "pl"; updateTo(); }
+}
+
+/* ---------- настройки ---------- */
+
+function renderSettings() {
+  const c = S.config;
+  $("s-days").value = c.days_ahead;
+  if (![...$("s-cur").options].some(o => o.value === c.currency))
+    $("s-cur").add(new Option(c.currency, c.currency));
+  $("s-cur").value = c.currency;
+  $("s-t1").value = c.check_at[0] || "";
+  $("s-t2").value = c.check_at[1] || "";
+  $("s-path").textContent = `Файл: ${S.config_path} · порт ${c.port} (меняется только в файле)`;
+}
+
+$("btn-save").onclick = async () => {
+  const cfg = structuredClone(S.config);
+  cfg.days_ahead = +$("s-days").value || 90;
+  cfg.currency = $("s-cur").value;
+  cfg.check_at = [$("s-t1").value, $("s-t2").value].filter(Boolean);
+  const msg = $("s-msg");
+  try {
+    S = await api("/api/config", cfg);
+    await loadFlights();
+    msg.className = "ok"; msg.textContent = "Сохранено";
+    renderStatus(); renderSettings(); renderFares();
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; }
+  setTimeout(() => { msg.textContent = ""; }, 4000);
+};
+
+/* ---------- цены ---------- */
+
+function dirTitle(dir) {
+  const [f, t] = dir.split(" -> ");
+  if (!f || !t) return "Без направления (старая проверка)";
+  return `${placeName(f)} → ${placeName(t)}`;
+}
+
+function fareLink(p) {
+  return `https://www.ryanair.com/ie/en/trip/flights/select?adults=1&teens=0&children=0&infants=0` +
+    `&dateOut=${(p.depart || "").slice(0, 10)}&isConnectedFlight=false&isReturn=false&discount=0` +
+    `&originIata=${p.from}&destinationIata=${p.to}`;
+}
+function changeHtml(p) {
+  if (p.change == null) return "";
+  if (p.change < 0) return `<small class="down">↓ ${(-p.change).toFixed(2)}</small>`;
+  if (p.change > 0) return `<small class="up">↑ ${p.change.toFixed(2)}</small>`;
+  return "";
+}
+function tagsHtml(p) {
+  return p.new_low ? `<span class="tag low">минимум</span>` : "";
+}
+const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function flightHtml(f) {
+  const time = f.arr ? `${f.dep}–${f.arr}` : f.dep;
+  const price = f.price != null
+    ? `<span class="pr">${f.price.toFixed(2)} ${esc(f.currency || "")}</span>${changeHtml(f)}${tagsHtml(f)}` : "";
+  return `<a class="fl" href="${fareLink({ depart: f.date, from: f.from, to: f.to })}" target="_blank" rel="noopener"
+      title="${esc(f.from_city)} → ${esc(f.to_city)}">
+      <span class="ap">${esc(f.from)}→${esc(f.to)}</span>
+      <span class="tm">${esc(time)}</span>
+      <small class="muted">${esc(f.flight || "")}</small>${price}</a>`;
+}
+
+// По дням: каждый календарный день (пустые тоже). Рейсы дня по времени, по рейсу на строку;
+// колонки направлений независимы. Дата - только в первой строке дня.
+function renderCalendar(list, cols) {
+  $("cal-head").innerHTML = `<tr><th>День</th>${cols.map(d => `<th>${esc(dirTitle(d))}</th>`).join("")}</tr>`;
+  const byCell = {};
+  let last = "";
+  for (const f of list) {
+    (byCell[f.date + "|" + f.dir] ??= []).push(f);
+    if (f.date > last) last = f.date;
+  }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const end = new Date(today); end.setDate(end.getDate() + S.config.days_ahead);
+  if (last > ymd(end)) { const [y, m, d] = last.split("-"); end.setFullYear(+y, +m - 1, +d); }
+
+  let html = "";
+  for (let d = new Date(today), first = true; d <= end; d.setDate(d.getDate() + 1), first = false) {
+    const key = ymd(d);
+    if (first || d.getDate() === 1)
+      html += `<tr class="month"><td colspan="${cols.length + 1}">${MONTHS[d.getMonth()]} ${d.getFullYear()}</td></tr>`;
+    const per = cols.map(dir => (byCell[key + "|" + dir] || []).sort((a, b) => a.dep.localeCompare(b.dep)));
+    const n = Math.max(1, ...per.map(l => l.length));
+    const base = [d.getDay() === 0 || d.getDay() === 6 ? "wkend" : "", +d === +today ? "today" : "",
+      per.every(l => !l.length) ? "empty" : ""];
+    const label = `${WD[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+    for (let i = 0; i < n; i++) {
+      const cls = [...base, i === 0 ? "dstart" : ""].join(" ");
+      html += `<tr class="${cls}"><td class="day">${i === 0 ? label : ""}</td>` +
+        per.map(l => `<td>${l[i] ? flightHtml(l[i]) : ""}</td>`).join("") + `</tr>`;
+    }
+  }
+  $("cal-body").innerHTML = html;
+}
+
+function renderFares() {
+  const view = $("f-view").value;
+  $("cal-wrap").hidden = view !== "cal";
+  $("price-wrap").hidden = view === "cal";
+  // Порядок колонок - как направления в настройках.
+  const order = S.config.directions.map(d => `${d.from} -> ${d.to}`);
+  const dirs = [...new Set([...order, ...S.prices.map(p => p.dir || "—")])]
+    .filter(d => view !== "cal" || order.includes(d))
+    .sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  const fsel = $("f-dir"), prev = fsel.value;
+  fsel.innerHTML = `<option value="">Все направления</option>` +
+    dirs.map(d => `<option value="${esc(d)}">${esc(dirTitle(d))}</option>`).join("");
+  if (dirs.includes(prev)) fsel.value = prev;
+
+  const text = $("f-text").value.trim().toLowerCase();
+  const rows = S.prices
+    .filter(p => !fsel.value || (p.dir || "—") === fsel.value)
+    .filter(p => !text || [p.from, p.to, p.from_city, p.to_city].some(x => String(x || "").toLowerCase().includes(text)));
+
+  const tb = $("fares");
+  tb.innerHTML = "";
+  $("fares-empty").textContent = S.prices.length ? (rows.length ? "" : "Ничего не найдено.")
+    : "Цен пока нет — нажмите «Проверить сейчас» или дождитесь проверки по расписанию.";
+  if (view === "cal") {
+    // Колонки - включённые направления в порядке настроек.
+    const cols = order.filter((d, i) => S.config.directions[i].enabled && (!fsel.value || d === fsel.value));
+    const list = FL.filter(f => cols.includes(f.dir))
+      .filter(f => !text || [f.from, f.to, f.from_city, f.to_city, f.flight].some(x => String(x || "").toLowerCase().includes(text)));
+    const tt = S.timetable || {};
+    $("fares-empty").textContent = FL.length ? (list.length ? "" : "Ничего не найдено.")
+      : tt.running ? `Загружаю расписание рейсов: ${tt.done} из ${tt.total}…` : "Рейсов пока нет.";
+    renderCalendar(list, cols);
+    return;
+  }
+
+  for (const dir of dirs) {
+    const group = rows.filter(p => (p.dir || "—") === dir).sort((a, b) => a.price - b.price);
+    if (!group.length) continue;
+    if (!fsel.value) tb.insertAdjacentHTML("beforeend",
+      `<tr class="group"><td colspan="6">${esc(dirTitle(dir))}</td></tr>`);
+    for (const p of group) {
+      const low = S.lows?.[p.key];
+      let ch = "";
+      if (p.change == null) ch = `<span class="muted">новый</span>`;
+      else if (p.change < 0) ch = `<span class="down">↓ ${(-p.change).toFixed(2)}</span>`;
+      else if (p.change > 0) ch = `<span class="up">↑ ${p.change.toFixed(2)}</span>`;
+      const tags = tagsHtml(p);
+      const date = (p.depart || "").slice(0, 10);
+      const link = `https://www.ryanair.com/ie/en/trip/flights/select?adults=1&teens=0&children=0&infants=0` +
+        `&dateOut=${date}&isConnectedFlight=false&isReturn=false&discount=0&originIata=${p.from}&destinationIata=${p.to}`;
+      const tr = document.createElement("tr");
+      tr.className = "fare";
+      tr.innerHTML = `
+        <td><b>${esc(p.from)}–${esc(p.to)}</b> <span class="muted">${esc(p.from_city || "")} → ${esc(p.to_city || "")}</span></td>
+        <td>${esc(fmtDepart(p.depart))}</td>
+        <td class="num"><b>${money(p.price, p.currency)}</b>${tags}</td>
+        <td class="num">${ch}</td>
+        <td class="num muted" title="${low ? "с " + esc(fmtDepart(low.depart)) : ""}">${low ? low.price.toFixed(2) : ""}</td>
+        <td><a href="${link}" target="_blank" rel="noopener">открыть</a></td>`;
+      tr.querySelector("a").onclick = e => e.stopPropagation();
+      tr.onclick = () => toggleChart(p, tr);
+      tb.appendChild(tr);
+      if (openChart === p.key) toggleChart(p, tr, true);
+    }
+  }
+}
+
+try { $("f-view").value = localStorage.getItem("view") || "cal"; } catch {}
+$("f-view").onchange = () => {
+  try { localStorage.setItem("view", $("f-view").value); } catch {}
+  renderFares();
+};
+$("f-dir").onchange = renderFares;
+$("f-text").oninput = renderFares;
+
+async function toggleChart(p, tr, force) {
+  const next = tr.nextElementSibling;
+  if (next && next.classList.contains("chart")) {
+    next.remove();
+    if (!force) { openChart = null; return; }
+  }
+  openChart = p.key;
+  const row = document.createElement("tr");
+  row.className = "chart";
+  row.innerHTML = `<td colspan="6" class="muted">Загружаю историю…</td>`;
+  tr.after(row);
+  try {
+    const h = await api(`/api/history?from=${p.from}&to=${p.to}`);
+    row.firstElementChild.innerHTML = chartSvg(h, p.currency);
+  } catch (e) { row.firstElementChild.textContent = e.message; }
+}
+
+function chartSvg(h, cur) {
+  if (!h.length) return "Истории пока нет.";
+  if (h.length === 1) return `Пока одна проверка: ${money(h[0].price, cur)} (${fmtStamp(h[0].checked)}). График появится со второй.`;
+  const W = 900, H = 140, P = 28;
+  const ts = h.map(x => new Date(x.checked).getTime()), ps = h.map(x => x.price);
+  const t0 = Math.min(...ts), t1 = Math.max(...ts), lo = Math.min(...ps), hi = Math.max(...ps);
+  const x = t => P + (t1 === t0 ? 0 : (t - t0) / (t1 - t0)) * (W - 2 * P);
+  const y = v => H - P + 8 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (H - 2 * P);
+  const pts = h.map((d, i) => `${x(ts[i]).toFixed(1)},${y(d.price).toFixed(1)}`).join(" ");
+  const dots = h.map((d, i) => `<circle cx="${x(ts[i]).toFixed(1)}" cy="${y(d.price).toFixed(1)}" r="3" fill="currentColor">
+    <title>${fmtStamp(d.checked)}: ${money(d.price, cur)}, вылет ${fmtDepart(d.depart)}</title></circle>`).join("");
+  return `<svg class="hist" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="color:var(--accent)">
+    <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    ${dots}
+    <text x="4" y="14" font-size="12" fill="var(--muted)">макс ${hi.toFixed(2)}</text>
+    <text x="4" y="${H - 4}" font-size="12" fill="var(--muted)">мин ${lo.toFixed(2)}</text>
+  </svg>
+  <div class="muted" style="font-size:13px">${h.length} проверок, ${fmtStamp(h[0].checked)} — ${fmtStamp(h[h.length - 1].checked)}. Наведите на точку — подробности.</div>`;
+}
+
+/* ---------- старт ---------- */
+
+(async () => {
+  try { await loadState(); } catch (e) { $("st-err").textContent = "Сервер не отвечает: " + e.message; }
+  await loadAirports();
+  if (S) renderDirs(), renderFares();
+  // Раз в минуту, а пока грузится расписание - каждые 5 с (прогресс).
+  const poll = async () => {
+    try {
+      const s = await api("/api/state");
+      const changed = flightsStamp(s) !== flightsStamp(S);
+      S = s;
+      if (changed) { await loadFlights(); renderDirs(); renderFares(); }
+      renderStatus();
+    } catch {}
+    setTimeout(poll, S?.timetable?.running ? 5000 : 60000);
+  };
+  setTimeout(poll, S?.timetable?.running ? 5000 : 60000);
+})();
+</script>
+</body>
+</html>

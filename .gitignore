@@ -1,0 +1,5 @@
+# Сборка; рядом с exe в target/release лежат config.json и data/ (история цен) - только на этом ПК
+target/
+config.json
+data/
+*.pdb

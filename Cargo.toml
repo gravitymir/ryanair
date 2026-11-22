@@ -1,0 +1,11 @@
+[package]
+name = "ryanair-watch"
+version = "0.1.0"
+edition = "2021"
+
+# Слежение за ценами Ryanair: Ирландия <-> Польша, 1-2 запроса в день.
+# Только для себя: неофициальный эндпоинт сайта (services-api.ryanair.com/farfnd).
+[dependencies]
+ureq = "2"
+serde_json = "1"
+chrono = "0.4"
