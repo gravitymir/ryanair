@@ -24,10 +24,49 @@ const PAUSE: std::time::Duration = std::time::Duration::from_secs(2);
 #[derive(Default)]
 pub struct Status {
     pub running: AtomicBool,
+    /// Что сейчас грузится: «Расписание» или «Цены по дням» (dayprices.rs)
+    pub phase: Mutex<&'static str>,
     /// (сделано, всего) в текущей догрузке
     pub progress: Mutex<(usize, usize)>,
     pub error: Mutex<Option<String>>,
     pub retry_after: Mutex<Option<DateTime<Local>>>,
+    /// Настройки поменялись или нажали «Загрузить сейчас» - бросить текущую догрузку
+    /// и начать заново с нынешними настройками (загруженное остаётся в кеше).
+    pub restart: AtomicBool,
+    /// Когда началась текущая фаза - чтобы оценить, сколько осталось.
+    pub started: Mutex<Option<DateTime<Local>>>,
+    /// Сколько запросов будет в следующей фазе (цены по дням после расписания).
+    pub next_total: Mutex<usize>,
+}
+
+/// Секунд на запрос, пока своей скорости ещё не намерили: пауза 2 с + ответ.
+const GUESS_PER_REQUEST: f64 = 2.6;
+
+impl Status {
+    pub(crate) fn begin(&self, phase: &'static str, total: usize, next: usize) {
+        *self.phase.lock().unwrap() = phase;
+        *self.progress.lock().unwrap() = (0, total);
+        *self.next_total.lock().unwrap() = next;
+        *self.started.lock().unwrap() = Some(Local::now());
+    }
+
+    pub(crate) fn interrupted(&self) -> bool {
+        self.restart.load(Ordering::SeqCst)
+    }
+
+    /// Примерно сколько секунд до конца догрузки (эта фаза и следующая).
+    fn eta_secs(&self) -> Option<u64> {
+        if !self.running.load(Ordering::Relaxed) || *self.phase.lock().unwrap() == "Маршруты" {
+            return None;
+        }
+        let (done, total) = *self.progress.lock().unwrap();
+        let next = *self.next_total.lock().unwrap();
+        let per = match *self.started.lock().unwrap() {
+            Some(s) if done >= 3 => (Local::now() - s).num_milliseconds() as f64 / 1000.0 / done as f64,
+            _ => GUESS_PER_REQUEST,
+        };
+        Some((((total.saturating_sub(done) + next) as f64) * per).round() as u64)
+    }
 }
 
 fn cache_path(data: &Path) -> std::path::PathBuf {
@@ -52,7 +91,7 @@ fn save(data: &Path, cache: &Map<String, Value>) {
 }
 
 /// Код аэропорта -> (страна, название).
-fn airport_map(airports: &Value) -> HashMap<String, (String, String)> {
+pub(crate) fn airport_map(airports: &Value) -> HashMap<String, (String, String)> {
     airports
         .as_array()
         .map(|a| {
@@ -79,17 +118,17 @@ fn matches(code: &str, place: &str, map: &HashMap<String, (String, String)>) -> 
     }
 }
 
-/// Ярлык направления пары ("ie -> pl") - первое подходящее включённое направление.
+/// Ярлык плеча для пары аэропортов ("ie -> pl" или обратное "pl -> ie") - первое подходящее
+/// плечо включённых направлений туда-обратно.
 fn dir_of(cfg: &Config, from: &str, to: &str, map: &HashMap<String, (String, String)>) -> Option<String> {
-    cfg.directions
-        .iter()
-        .filter(|d| d.enabled)
+    cfg.legs()
+        .into_iter()
         .find(|d| matches(from, &d.from, map) && matches(to, &d.to, map))
         .map(|d| format!("{} -> {}", d.from, d.to))
 }
 
 /// Месяцы окна: сегодня .. +days_ahead.
-fn months(days_ahead: i64) -> Vec<(i32, u32)> {
+pub(crate) fn months(days_ahead: i64) -> Vec<(i32, u32)> {
     let today = Local::now().date_naive();
     let end = today + Duration::days(days_ahead);
     let mut out = Vec::new();
@@ -106,11 +145,11 @@ fn months(days_ahead: i64) -> Vec<(i32, u32)> {
 }
 
 /// Пары аэропортов включённых направлений по реальным маршрутам (может сходить на сайт).
-fn pairs(cfg: &Config, data: &Path) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn pairs(cfg: &Config, data: &Path) -> Result<Vec<(String, String)>, String> {
     let airports = api::airports(data)?;
     let map = airport_map(&airports);
     let mut out: Vec<(String, String)> = Vec::new();
-    for d in cfg.directions.iter().filter(|d| d.enabled) {
+    for d in &cfg.legs() {
         let froms: Vec<String> = if is_country(&d.from) {
             let mut v: Vec<String> =
                 map.iter().filter(|(_, (c, _))| *c == d.from).map(|(k, _)| k.clone()).collect();
@@ -145,13 +184,14 @@ fn stale(entry: Option<&Value>) -> bool {
 /// Догрузить недостающее и устаревшее. Возвращает, сколько запросов расписания сделано.
 pub fn refresh(cfg: &Config, data: &Path, st: &Status) -> Result<usize, String> {
     let mut cache = load(data);
+    st.begin("Маршруты", 0, 0);
     let pairs = pairs(cfg, data)?;
     let need: Vec<(String, String, i32, u32)> = pairs
         .iter()
         .flat_map(|(f, t)| months(cfg.days_ahead).into_iter().map(move |(y, m)| (f.clone(), t.clone(), y, m)))
         .filter(|(f, t, y, m)| stale(cache.get(&format!("{f}-{t}|{y}-{m:02}"))))
         .collect();
-    *st.progress.lock().unwrap() = (0, need.len());
+    st.begin("Расписание", need.len(), crate::dayprices::stale_count(cfg, data, &pairs));
     if need.is_empty() {
         return Ok(0);
     }
@@ -161,8 +201,12 @@ pub fn refresh(cfg: &Config, data: &Path, st: &Status) -> Result<usize, String> 
         if i > 0 {
             std::thread::sleep(PAUSE);
         }
+        if st.interrupted() {
+            save(data, &cache);
+            return Ok(i);
+        }
         let url = format!("{TIMETABLE}/{f}/{t}/years/{y}/months/{m}");
-        let v = match api::get_opt(&url) {
+        let v = match api::get_opt_retry(&url) {
             Ok(v) => v,
             Err(e) => {
                 save(data, &cache);
@@ -205,6 +249,7 @@ pub fn flights(cfg: &Config, data: &Path, state: &Value) -> Value {
     let today = Local::now().date_naive();
     let end = today + Duration::days(cfg.days_ahead);
     let prices = state["prices"].as_object().cloned().unwrap_or_default();
+    let day_prices = crate::dayprices::load(data);
     let mut used = std::collections::HashSet::new();
     let mut out = Vec::new();
 
@@ -228,6 +273,16 @@ pub fn flights(cfg: &Config, data: &Path, state: &Value) -> Value {
                 "dir": dir, "from": from, "to": to, "from_city": city(from), "to_city": city(to),
                 "date": date_s, "dep": dep, "arr": fl["arr"], "flight": fl["flight"],
             });
+            // Цена дня (dayprices) - у рейса, который в этот день самый дешёвый на паре.
+            if let Some((d, fetched)) = crate::dayprices::lookup(&day_prices, pair, &date_s) {
+                if d["dep"].as_str() == Some(dep) {
+                    for k in ["price", "currency", "change", "sold_out"] {
+                        item[k] = d[k].clone();
+                    }
+                    item["price_at"] = fetched.clone();
+                }
+            }
+            // Самая дешёвая цена на маршруте за весь период (проверка цен) - свежее и с минимумом.
             if let Some(p) = fare {
                 if p["depart"].as_str() == Some(&format!("{date_s}T{dep}:00")) {
                     for k in ["price", "currency", "change", "new_low"] {
@@ -263,16 +318,46 @@ pub fn flights(cfg: &Config, data: &Path, state: &Value) -> Value {
     Value::Array(out)
 }
 
-/// Сводка для страницы: сколько записей, самая старая загрузка, идёт ли догрузка.
-pub fn status_json(data: &Path, st: &Status) -> Value {
+/// Есть ли в кеше (ключи "DUB-KRK|2026-12") хоть одна пара этого плеча.
+fn leg_cached(cache: &Map<String, Value>, from: &str, to: &str, map: &HashMap<String, (String, String)>) -> bool {
+    cache.keys().any(|k| {
+        k.split_once('|')
+            .and_then(|(pair, _)| pair.split_once('-'))
+            .map_or(false, |(f, t)| matches(f, from, map) && matches(t, to, map))
+    })
+}
+
+/// Сводка для страницы: сколько записей, самая старая загрузка, идёт ли догрузка,
+/// сколько примерно осталось, какие плечи ещё не загружены.
+pub fn status_json(cfg: &Config, data: &Path, st: &Status) -> Value {
     let cache = load(data);
+    let day_prices = crate::dayprices::load(data);
+    let map = api::airports_cached(data).map(|a| airport_map(&a)).unwrap_or_default();
     let oldest = cache.values().filter_map(|e| e["fetched"].as_str()).min().map(|s| s.to_string());
     let (done, total) = *st.progress.lock().unwrap();
+    let legs: Vec<Value> = cfg
+        .legs()
+        .iter()
+        .map(|d| {
+            json!({
+                "leg": format!("{} -> {}", d.from, d.to),
+                "schedule": leg_cached(&cache, &d.from, &d.to, &map),
+                "prices": leg_cached(&day_prices, &d.from, &d.to, &map),
+            })
+        })
+        .collect();
     json!({
         "entries": cache.len(),
         "oldest": oldest,
         "running": st.running.load(Ordering::Relaxed),
         "done": done, "total": total,
+        "next_total": *st.next_total.lock().unwrap(),
+        "eta_secs": st.eta_secs(),
+        "phase": *st.phase.lock().unwrap(),
+        "prices_at": day_prices.values()
+            .filter_map(|e| e["fetched"].as_str()).max().map(|s| s.to_string()),
         "error": *st.error.lock().unwrap(),
+        "retry_after": st.retry_after.lock().unwrap().map(|t| t.to_rfc3339()),
+        "legs": legs,
     })
 }

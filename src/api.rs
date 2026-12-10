@@ -45,6 +45,30 @@ pub fn get_opt(url: &str) -> Result<Option<Value>, String> {
     }
 }
 
+/// get_opt для долгих догрузок: обрыв связи или тайм-аут - ещё две попытки, через 30 и 90 с,
+/// чтобы один сбой сети не останавливал догрузку на час. Ответ сайта с ошибкой (4xx/5xx) -
+/// без повторов, сразу ошибка.
+pub fn get_opt_retry(url: &str) -> Result<Option<Value>, String> {
+    let mut waits = [30u64, 90].into_iter();
+    loop {
+        match get_opt(url) {
+            Err(e) if is_network_error(&e) => match waits.next() {
+                Some(s) => {
+                    eprintln!("{e}; повтор через {s} с");
+                    std::thread::sleep(std::time::Duration::from_secs(s));
+                }
+                None => return Err(e),
+            },
+            r => return r,
+        }
+    }
+}
+
+fn is_network_error(e: &str) -> bool {
+    let e = e.to_lowercase();
+    ["connection", "timed out", "timeout", "dns", "reset", "broken pipe"].iter().any(|w| e.contains(w))
+}
+
 /// Аэропорты только из кеша, без запроса к сайту.
 pub fn airports_cached(data: &Path) -> Option<Value> {
     read_json(&data.join("cache").join("airports.json"))

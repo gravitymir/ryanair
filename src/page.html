@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico">
 <title>Ryanair: цены</title>
 <style>
 :root {
@@ -20,13 +21,17 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+/* Во всю ширину окна: календарю с двумя-четырьмя колонками нужно место. */
+main { margin: 0 auto; padding: 16px 24px; }
+@media (max-width: 640px) { main { padding: 16px; } }
 h1 { font-size: 22px; margin: 4px 0 12px; }
 h2 { font-size: 17px; margin: 0 0 12px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
   padding: 16px; margin-bottom: 16px; }
 .status { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
-.status .grow { flex: 1; }
+.status .grow { flex: 1 1 260px; }
+/* Статус проверок - внизу страницы, мельче основного. */
+.status-footer { font-size: 13px; margin-top: 8px; }
 .muted { color: var(--muted); }
 .err { color: var(--bad); }
 .ok { color: var(--good); }
@@ -54,6 +59,8 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .row-actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .filters input { flex: 1; min-width: 140px; }
+.filters .maxp { gap: 6px; color: var(--muted); white-space: nowrap; }
+.filters .maxp input { flex: none; width: 90px; min-width: 0; }
 .tablewrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -69,7 +76,8 @@ tr.group td { font-weight: 600; padding-top: 16px; border-bottom: 2px solid var(
 tr.chart td { background: var(--hover); white-space: normal; }
 svg.hist { width: 100%; height: 140px; display: block; }
 a { color: var(--accent); }
-table.cal { table-layout: fixed; min-width: 560px; }
+/* Рейс - всегда одна строка; на узком экране таблица прокручивается вбок. */
+table.cal { table-layout: fixed; min-width: 760px; }
 table.cal th:first-child, table.cal td.day { width: 92px; }
 table.cal td { vertical-align: top; padding: 2px 8px; white-space: normal; border-bottom: none; }
 table.cal tr.dstart td { border-top: 1px solid var(--line); padding-top: 5px; }
@@ -79,12 +87,39 @@ table.cal tr.wkend td.day { color: var(--bad); }
 table.cal tr.empty td { padding-top: 2px; padding-bottom: 2px; }
 table.cal tr.empty td.day { color: var(--muted); }
 table.cal tr.today td { background: var(--hover); }
-a.fl { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; color: inherit;
+a.fl { display: flex; gap: 8px; align-items: baseline; flex-wrap: nowrap; white-space: nowrap; color: inherit;
   text-decoration: none; padding: 2px 0; }
 a.fl:hover { text-decoration: underline; }
 a.fl .ap { font-weight: 600; min-width: 84px; }
-a.fl .pr { font-weight: 700; font-variant-numeric: tabular-nums; }
-a.fl small { font-size: 12px; }
+a.fl .pr { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+a.fl small { font-size: 12px; min-width: 52px; }
+/* Цвет аэропорта: оттенок и насыщенность - у каждого свои (AP_COLOR), яркость - от темы. */
+:root { --ap-l: 38%; }
+@media (prefers-color-scheme: dark) { :root { --ap-l: 68%; } }
+.apc { color: hsl(var(--h) var(--s) calc(var(--ap-l) + var(--dl))); font-weight: 700; }
+.arr { color: var(--muted); font-weight: 400; }
+/* Страна слева, аэропорты справа - сеткой в 3 колонки (на узком экране 2, на телефоне 1). */
+.apfilter { display: grid; gap: 10px; margin-bottom: 12px; }
+.apfilter .row { display: grid; grid-template-columns: 90px 1fr; gap: 12px; align-items: start; }
+.apfilter .country { color: var(--muted); font-size: 13px; padding-top: 4px; display: grid; justify-items: start; }
+.apfilter .aps { display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); gap: 2px 12px; }
+@media (max-width: 720px) { .apfilter .aps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 440px) {
+  .apfilter .row { grid-template-columns: 1fr; gap: 2px; }
+  .apfilter .aps { grid-template-columns: 1fr; }
+}
+.apfilter .apitem { display: flex; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; }
+.apfilter .apitem button.solo { overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.apfilter .apitem input { cursor: pointer; }
+.apfilter button.solo, .apfilter button.link { border: 0; background: none; padding: 2px 4px;
+  border-radius: 5px; font: inherit; color: inherit; cursor: pointer; }
+.apfilter button.solo:hover:not(:disabled) { background: var(--hover); }
+.apfilter button.solo small { color: var(--muted); }
+.apfilter button.link { color: var(--accent); text-decoration: underline; font-size: 13px; }
+.apfilter .apitem.off { opacity: .4; }
+.apfilter .nl { color: var(--bad); font-size: 12px; line-height: 1.3; margin-top: 2px; }
+.apfilter .nl .eta { color: var(--muted); display: block; }
+.apfilter .apitem.off * { cursor: default; }
 @media (max-width: 640px) {
   .picker { grid-template-columns: 1fr; }
   .picker .arrow { display: none; }
@@ -95,18 +130,6 @@ a.fl small { font-size: 12px; }
 <main>
   <h1>Ryanair: слежение за ценами</h1>
 
-  <section class="card">
-    <div class="status">
-      <div class="grow">
-        <div id="st-last"></div>
-        <div id="st-next" class="muted"></div>
-        <div id="st-tt" class="muted"></div>
-        <div id="st-err" class="err"></div>
-      </div>
-      <div id="st-count" class="muted"></div>
-      <button id="btn-check" class="primary">Проверить сейчас</button>
-    </div>
-  </section>
 
   <section class="card">
     <h2>Направления</h2>
@@ -117,7 +140,7 @@ a.fl small { font-size: 12px; }
         <select id="from-country"></select>
         <select id="from-airport"></select>
       </div>
-      <div class="arrow">→</div>
+      <div class="arrow" title="Туда и обратно">⇄</div>
       <div class="side">
         <span>Куда <em id="to-hint" class="muted"></em></span>
         <select id="to-country"></select>
@@ -133,8 +156,11 @@ a.fl small { font-size: 12px; }
     <div class="filters">
       <select id="f-view"><option value="cal">По дням</option><option value="price">По цене</option></select>
       <select id="f-dir"></select>
+      <label class="maxp" title="Скрыть рейсы дороже; пусто - показывать все">Цена до
+        <input id="f-max" type="number" min="0" step="1" placeholder="любая"> <span id="f-cur">€</span></label>
       <input id="f-text" type="search" placeholder="Город или код аэропорта">
     </div>
+    <div id="ap-filter" class="apfilter"></div>
     <div class="tablewrap" id="cal-wrap">
       <table class="cal">
         <thead id="cal-head"></thead>
@@ -168,6 +194,20 @@ a.fl small { font-size: 12px; }
     </div>
     <p class="muted" id="s-path" style="margin:12px 0 0;font-size:13px"></p>
   </section>
+
+  <footer class="card status-footer">
+    <div class="status">
+      <div class="grow">
+        <div id="st-last"></div>
+        <div id="st-next" class="muted"></div>
+        <div id="st-tt" class="muted"></div>
+        <div id="st-err" class="err"></div>
+      </div>
+      <div id="st-count" class="muted"></div>
+      <button id="btn-load" hidden title="Догрузить расписание и цены по дням сейчас, не дожидаясь своего часа">Загрузить сейчас</button>
+      <button id="btn-check" class="primary">Проверить сейчас</button>
+    </div>
+  </footer>
 </main>
 
 <script>
@@ -218,7 +258,10 @@ function fmtDepart(s) {
   const yy = +y !== new Date().getFullYear() ? "." + y.slice(2) : "";
   return `${wd} ${d}.${m}${yy} ${time.slice(0, 5)}`;
 }
-function money(v, cur) { return v == null ? "" : v.toFixed(2) + " " + (cur || ""); }
+// Знак валюты вместо кода: EUR -> €; неизвестный код остаётся как есть.
+const CUR_SIGN = { EUR: "€", GBP: "£", PLN: "zł", USD: "$" };
+const curSign = cur => CUR_SIGN[cur] || cur || "";
+function money(v, cur) { return v == null ? "" : v.toFixed(2) + " " + curSign(cur); }
 
 /* ---------- состояние ---------- */
 
@@ -233,8 +276,15 @@ async function loadFlights() {
 }
 
 // Отпечаток того, от чего зависят рейсы: при его смене - перезагрузить их.
-const flightsStamp = s => s ? [s.last_check, s.timetable?.entries, s.timetable?.oldest,
-  s.timetable?.done, JSON.stringify(s.config)].join("|") : "";
+// Пока грузится расписание - не меняется (новые строки сдвигали бы календарь каждые 5 с),
+// перерисовка - один раз, когда загрузка закончилась.
+const flightsStamp = s => {
+  if (!s) return "";
+  const tt = s.timetable || {};
+  // Цены по дням строк не добавляют (только «—» -> цена), поэтому их - по ходу загрузки.
+  const loading = tt.phase === "Цены по дням" ? `prices ${tt.done}` : "loading";
+  return [s.last_check, tt.running ? loading : `${tt.entries}|${tt.oldest}|${tt.prices_at}`, JSON.stringify(s.config)].join("|");
+};
 
 function renderStatus() {
   $("st-last").textContent = "Последняя проверка: " + fmtStamp(S.last_check);
@@ -243,13 +293,28 @@ function renderStatus() {
   $("st-err").textContent = S.last_error ? `Ошибка ${fmtStamp(S.last_error.at)}: ${S.last_error.text}` : "";
   $("st-count").textContent = `Сегодня проверок: ${S.checks_today} из ${S.max_per_day}`;
   const tt = S.timetable || {};
-  $("st-tt").textContent = tt.running && tt.total
-    ? `Расписание рейсов: загружаю ${tt.done} из ${tt.total}…`
-    : tt.error ? `Расписание рейсов: ошибка — ${tt.error}`
-    : tt.entries ? `Расписание рейсов: обновлено ${fmtStamp(tt.oldest)}, обновляется раз в неделю`
+  setEta(tt);
+  const missing = notLoadedLegs();
+  const eta = tt.eta_secs != null ? ` · <b class="eta"></b>` : "";
+  // Два шага: 1) расписание (после него рейсы видны в календаре), 2) цены по дням.
+  const step = tt.phase === "Расписание"
+    ? `шаг 1 из 2 — расписание рейсов: ${tt.done} из ${tt.total} запросов` +
+      (tt.next_total ? `, затем шаг 2 — цены по дням: ${tt.next_total} запросов` : "")
+    : `шаг 2 из 2 — цены по дням: ${tt.done} из ${tt.total} запросов`;
+  $("st-tt").innerHTML = tt.running && tt.phase === "Маршруты"
+    ? "Загрузка: смотрю, куда летают из аэропортов направлений…"
+    : tt.running && tt.total
+    ? `Загрузка: ${step}${eta}`
+    : tt.running ? "Загружаю…"
+    : tt.error ? `Расписание и цены по дням: ошибка — ${esc(tt.error)}` +
+      (tt.retry_after ? `; повтор в ${fmtStamp(tt.retry_after)}` : "")
+    : missing.length ? `Ещё не загружено: ${esc(missing.map(dirTitle).join(", "))} — начнётся в течение минуты`
+    : tt.entries ? `Расписание: ${fmtStamp(tt.oldest)} (раз в неделю) · цены по дням: ${fmtStamp(tt.prices_at)} (раз в день)`
     : "Расписание рейсов: ещё не загружено";
   $("st-tt").className = tt.error && !tt.running ? "err" : "muted";
-  const n = S.config.directions.filter(d => d.enabled).length;
+  $("btn-load").hidden = tt.running || !(tt.error || missing.length);
+  tickEta();
+  const n = S.config.directions.filter(d => d.enabled).length * 2; // туда и обратно
   const btn = $("btn-check");
   btn.textContent = S.checking ? "Проверяю…" : `Проверить сейчас (${n} запр.)`;
   btn.disabled = S.checking || n === 0 || S.checks_today >= S.max_per_day;
@@ -265,6 +330,39 @@ $("btn-check").onclick = async () => {
   renderStatus(); renderFares(); renderDirs();
 };
 
+$("btn-load").onclick = async () => {
+  $("btn-load").disabled = true;
+  try { S = await api("/api/load", {}); } catch (e) { alert(e.message); }
+  $("btn-load").disabled = false;
+  renderStatus(); renderFares();
+  schedulePoll(3000);
+};
+
+// Обратный отсчёт до конца догрузки: сервер присылает оценку в секундах,
+// между опросами - тикаем сами раз в секунду (все элементы .eta на странице).
+let etaEnd = null;
+function setEta(tt) { etaEnd = tt.running && tt.eta_secs != null ? Date.now() + tt.eta_secs * 1000 : null; }
+function fmtLeft(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 5) return "почти готово";
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, "0");
+  return "~" + (h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`);
+}
+// «всё готово ≈ в 00:12 (через ~21:40)» - и время на часах, и обратный отсчёт.
+function tickEta() {
+  const left = etaEnd - Date.now();
+  const at = new Date(etaEnd).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const t = etaEnd == null ? "" : left < 5000 ? "почти готово"
+    : `всё готово ≈ в ${at} (через ${fmtLeft(left)})`;
+  document.querySelectorAll(".eta").forEach(el => { el.textContent = t; });
+}
+setInterval(tickEta, 1000);
+
+// Плечи ("ie -> es"), по которым расписания ещё нет совсем (новое направление).
+function notLoadedLegs() {
+  return (S?.timetable?.legs || []).filter(l => !l.schedule).map(l => l.leg);
+}
+
 /* ---------- направления ---------- */
 
 function renderDirs() {
@@ -272,16 +370,16 @@ function renderDirs() {
   ul.innerHTML = "";
   if (!S.config.directions.length) ul.innerHTML = `<li class="muted">Направлений нет — добавьте ниже.</li>`;
   S.config.directions.forEach((d, i) => {
-    const count = S.prices.filter(p => p.dir === `${d.from} -> ${d.to}`).length;
+    const count = S.prices.filter(p => p.dir === fwdKey(d) || p.dir === revKey(d)).length;
     const li = document.createElement("li");
     if (!d.enabled) li.className = "off";
     li.innerHTML = `<input type="checkbox" ${d.enabled ? "checked" : ""} title="Проверять">
-      <span class="grow name">${esc(placeName(d.from))} → ${esc(placeName(d.to))}</span>
+      <span class="grow name" title="Туда и обратно">${esc(pairTitle(d))}</span>
       <span class="muted">${count ? count + " маршр." : ""}</span>
       <button class="icon" title="Удалить">×</button>`;
     li.querySelector("input").onchange = e => saveDirs(ds => { ds[i].enabled = e.target.checked; });
     li.querySelector("button").onclick = () => {
-      if (confirm("Удалить направление?\n" + placeName(d.from) + " → " + placeName(d.to)))
+      if (confirm("Удалить направление?\n" + pairTitle(d)))
         saveDirs(ds => { ds.splice(i, 1); });
     };
     ul.appendChild(li);
@@ -295,6 +393,7 @@ async function saveDirs(change) {
   catch (e) { $("dir-msg").textContent = "Не сохранено: " + e.message; }
   await loadFlights();
   renderStatus(); renderDirs(); renderFares();
+  schedulePoll(3000);
 }
 
 function fillCountry(sel, allowed) {
@@ -345,8 +444,8 @@ $("btn-add").onclick = () => {
   const from = $("from-airport").value || $("from-country").value;
   const to = $("to-airport").value || $("to-country").value;
   if (!from || !to) return;
-  if (S.config.directions.some(d => d.from === from && d.to === to)) {
-    $("dir-msg").textContent = "Такое направление уже есть."; return;
+  if (S.config.directions.some(d => (d.from === from && d.to === to) || (d.from === to && d.to === from))) {
+    $("dir-msg").textContent = "Такое направление уже есть (туда и обратно)."; return;
   }
   saveDirs(ds => { ds.push({ from, to, enabled: true }); });
 };
@@ -418,13 +517,37 @@ function tagsHtml(p) {
 const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+// Постоянный цвет аэропорта: [оттенок, насыщенность %, сдвиг яркости %].
+// Ирландия и Польша подобраны вручную, чтобы соседние не путались; остальные - из кода.
+const AP_COLOR = {
+  DUB: [215, 80, 0], SNN: [140, 65, -4], ORK: [275, 60, 0], KIR: [25, 75, 0], NOC: [180, 70, -6],
+  KRK: [0, 75, 0], WMI: [32, 90, -2], WAW: [345, 60, -10], GDN: [195, 85, -4], WRO: [255, 65, 6],
+  POZ: [90, 60, -8], KTW: [48, 90, -8], LUZ: [38, 95, 8], RZE: [322, 75, 0], SZZ: [25, 50, -14],
+  BZG: [65, 70, -10], LCJ: [300, 55, -4], SZY: [115, 55, 4], RDO: [15, 55, -12],
+};
+function apColor(code) {
+  if (AP_COLOR[code]) return AP_COLOR[code];
+  let h = 0;
+  for (const c of code) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return [h, 65, 0];
+}
+function apHtml(code) {
+  const [h, s, dl] = apColor(code);
+  const a = airports[code];
+  return `<span class="apc" style="--h:${h};--s:${s}%;--dl:${dl}%"${a ? ` title="${esc(a.name)}"` : ""}>${esc(code)}</span>`;
+}
+
 function flightHtml(f) {
   const time = f.arr ? `${f.dep}–${f.arr}` : f.dep;
-  const price = f.price != null
-    ? `<span class="pr">${f.price.toFixed(2)} ${esc(f.currency || "")}</span>${changeHtml(f)}${tagsHtml(f)}` : "";
+  // Цена «от» есть только у самого дешёвого рейса дня на паре; у остальных - «—».
+  const at = f.price_at ? `, обновлено ${fmtStamp(f.price_at)}` : "";
+  const price = f.sold_out ? `<span class="pr muted" title="Билетов нет${at}">мест нет</span>`
+    : f.price != null
+      ? `<span class="pr" title="Цена от (самый дешёвый билет)${at}">${esc(money(f.price, f.currency))}</span>${changeHtml(f)}${tagsHtml(f)}`
+      : `<span class="pr muted" title="Цена известна только у самого дешёвого рейса дня">—</span>`;
   return `<a class="fl" href="${fareLink({ depart: f.date, from: f.from, to: f.to })}" target="_blank" rel="noopener"
       title="${esc(f.from_city)} → ${esc(f.to_city)}">
-      <span class="ap">${esc(f.from)}→${esc(f.to)}</span>
+      <span class="ap">${apHtml(f.from)}<span class="arr">→</span>${apHtml(f.to)}</span>
       <span class="tm">${esc(time)}</span>
       <small class="muted">${esc(f.flight || "")}</small>${price}</a>`;
 }
@@ -462,34 +585,157 @@ function renderCalendar(list, cols) {
   $("cal-body").innerHTML = html;
 }
 
+/* ---------- фильтр по аэропортам ---------- */
+
+// Снятые аэропорты (их рейсы скрыты в обе стороны); помним в браузере.
+let apOff = new Set();
+try { apOff = new Set(JSON.parse(localStorage.getItem("apOff") || "[]")); } catch {}
+const apOk = f => !apOff.has(f.from) && !apOff.has(f.to);
+
+// «Цена до»: дороже - скрыть. Рейсы без цены («—», «мест нет») при заданном пороге тоже
+// скрыты: «—» значит не самый дешёвый в свой день, проверить его по порогу нельзя.
+function priceOk(f) {
+  const m = parseFloat($("f-max").value);
+  if (isNaN(m) || m <= 0) return true;
+  return f.price != null && !f.sold_out && f.price <= m;
+}
+try { $("f-max").value = localStorage.getItem("maxPrice") || ""; } catch {}
+$("f-max").oninput = () => {
+  try { localStorage.setItem("maxPrice", $("f-max").value); } catch {}
+  renderFares();
+};
+
+// Чекбоксы: все аэропорты стран включённых направлений, по странам.
+// Активен аэропорт, у которого есть рейсы (в любую сторону) хотя бы с одним отмеченным
+// аэропортом другой стороны: снял DUB - польские города, куда из SNN не летают, гаснут.
+// «Отмеченный» - по выбору пользователя (apOff), а не по тому, что сейчас погашено:
+// так гашение не идёт цепочкой и любой аэропорт можно отметить обратно.
+function renderApFilter() {
+  const shown = $("f-dir").value, legs = shownLegs();
+  const partners = {};
+  for (const f of [...FL, ...S.prices]) {
+    if (!f.from || !f.to || !legs.includes(f.dir)) continue;
+    (partners[f.from] ??= new Set()).add(f.to);
+    (partners[f.to] ??= new Set()).add(f.from);
+  }
+  const active = a => [...(partners[a] || [])].some(b => !apOff.has(b));
+  const byCountry = {};
+  const add = code => {
+    const c = code.length === 2 ? code : airports[code]?.country;
+    if (!c) return;
+    const list = code.length === 2
+      ? Object.keys(airports).filter(a => airports[a].country === c) : [code];
+    for (const a of list) (byCountry[c] ??= new Set()).add(a);
+  };
+  // Только направления, которые сейчас показаны (фильтр «направление»); порядок стран - как
+  // в настройках (откуда, куда), а не по алфавиту.
+  for (const d of S.config.directions.filter(d => d.enabled && (!shown || fwdKey(d) === shown))) {
+    add(d.from); add(d.to);
+  }
+
+  // Аэропорты страны, у которых вообще есть рейсы, - для «только этот» и «все».
+  apCountry = {};
+  for (const c in byCountry) apCountry[c] = [...byCountry[c]].filter(a => partners[a]);
+
+  // Страна «ещё не загружена»: все показанные плечи с ней - без расписания.
+  const missing = new Set(notLoadedLegs());
+  const placeCountry = p => p.length === 2 ? p : airports[p]?.country;
+  const notLoaded = c => {
+    const ls = legs.filter(l => l.split(" -> ").some(p => placeCountry(p) === c));
+    return ls.length > 0 && ls.every(l => missing.has(l));
+  };
+  $("ap-filter").innerHTML = Object.keys(byCountry)
+    .map(c => `<div class="row"><div class="country">${esc(countryName(c))}` +
+      (apCountry[c].some(a => apOff.has(a)) ? `<button type="button" class="link" data-all="${c}">все</button>` : "") +
+      (notLoaded(c) ? `<div class="nl">ещё не загружено<span class="eta"></span></div>` : "") +
+      `</div><div class="aps">` +
+      [...byCountry[c]].sort((a, b) => (airports[a]?.name || a).localeCompare(airports[b]?.name || b))
+        .map(a => {
+          const has = active(a);
+          const why = notLoaded(c) ? "Расписание ещё не загружено"
+            : !partners[a] ? "Рейсов нет" : "Нет рейсов с отмеченными аэропортами";
+          return `<span class="apitem${has ? "" : " off"}" title="${has ? "" : why}">
+            <input type="checkbox" data-ap="${a}" ${has && !apOff.has(a) ? "checked" : ""} ${has ? "" : "disabled"}
+              aria-label="${esc(airports[a]?.name || a)}">
+            <button type="button" class="solo" data-solo="${a}" data-c="${c}" ${has ? "" : "disabled"}
+              title="Только этот аэропорт; ещё раз - все">${apHtml(a)} <small>${esc(airports[a]?.name || "")}</small></button></span>`;
+        }).join("") + `</div></div>`).join("");
+}
+let apCountry = {};
+
+function saveApOff() {
+  try { localStorage.setItem("apOff", JSON.stringify([...apOff])); } catch {}
+  renderFares();
+}
+
+// Галочка - включить/выключить один аэропорт.
+$("ap-filter").onchange = e => {
+  const a = e.target.dataset?.ap;
+  if (!a) return;
+  if (e.target.checked) apOff.delete(a); else apOff.add(a);
+  saveApOff();
+};
+
+// Название - «только этот» в своей стране; если он уже один - снова все. «все» - вся страна.
+$("ap-filter").onclick = e => {
+  const solo = e.target.closest("[data-solo]");
+  const all = e.target.closest("[data-all]");
+  if (solo && !solo.disabled) {
+    const a = solo.dataset.solo, others = apCountry[solo.dataset.c].filter(x => x !== a);
+    if (!apOff.has(a) && others.every(x => apOff.has(x))) others.forEach(x => apOff.delete(x));
+    else { others.forEach(x => apOff.add(x)); apOff.delete(a); }
+    saveApOff();
+  } else if (all) {
+    apCountry[all.dataset.all].forEach(x => apOff.delete(x));
+    saveApOff();
+  }
+};
+
+// Направление в настройках - туда-обратно (from ⇄ to); сервер отдаёт рейсы с ярлыком плеча
+// "from -> to" или "to -> from".
+const fwdKey = d => `${d.from} -> ${d.to}`;
+const revKey = d => `${d.to} -> ${d.from}`;
+const pairTitle = d => `${placeName(d.from)} ⇄ ${placeName(d.to)}`;
+// Плечи направлений, выбранных в фильтре (или всех включённых), по порядку: туда, обратно.
+function shownLegs() {
+  const v = $("f-dir").value;
+  const ds = S.config.directions.filter(d => d.enabled && (!v || fwdKey(d) === v));
+  return [...new Set(ds.flatMap(d => [fwdKey(d), revKey(d)]))];
+}
+
 function renderFares() {
   const view = $("f-view").value;
   $("cal-wrap").hidden = view !== "cal";
   $("price-wrap").hidden = view === "cal";
-  // Порядок колонок - как направления в настройках.
-  const order = S.config.directions.map(d => `${d.from} -> ${d.to}`);
-  const dirs = [...new Set([...order, ...S.prices.map(p => p.dir || "—")])]
-    .filter(d => view !== "cal" || order.includes(d))
-    .sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  // Фильтр - по направлениям туда-обратно; колонки/группы - их плечи (туда, обратно)
+  // в порядке настроек.
+  const pairs = S.config.directions.filter(d => d.enabled);
   const fsel = $("f-dir"), prev = fsel.value;
   fsel.innerHTML = `<option value="">Все направления</option>` +
-    dirs.map(d => `<option value="${esc(d)}">${esc(dirTitle(d))}</option>`).join("");
-  if (dirs.includes(prev)) fsel.value = prev;
+    pairs.map(d => `<option value="${esc(fwdKey(d))}">${esc(pairTitle(d))}</option>`).join("");
+  if (pairs.some(d => fwdKey(d) === prev)) fsel.value = prev;
+  const dirs = shownLegs();
 
   const text = $("f-text").value.trim().toLowerCase();
   const rows = S.prices
-    .filter(p => !fsel.value || (p.dir || "—") === fsel.value)
-    .filter(p => !text || [p.from, p.to, p.from_city, p.to_city].some(x => String(x || "").toLowerCase().includes(text)));
+    .filter(p => dirs.includes(p.dir))
+    .filter(p => !text || [p.from, p.to, p.from_city, p.to_city].some(x => String(x || "").toLowerCase().includes(text)))
+    .filter(apOk)
+    .filter(priceOk);
+  $("f-cur").textContent = curSign(S.config.currency);
 
+  renderApFilter();
   const tb = $("fares");
   tb.innerHTML = "";
   $("fares-empty").textContent = S.prices.length ? (rows.length ? "" : "Ничего не найдено.")
     : "Цен пока нет — нажмите «Проверить сейчас» или дождитесь проверки по расписанию.";
   if (view === "cal") {
-    // Колонки - включённые направления в порядке настроек.
-    const cols = order.filter((d, i) => S.config.directions[i].enabled && (!fsel.value || d === fsel.value));
+    // Колонки - плечи показанных направлений: туда, обратно.
+    const cols = dirs;
     const list = FL.filter(f => cols.includes(f.dir))
-      .filter(f => !text || [f.from, f.to, f.from_city, f.to_city, f.flight].some(x => String(x || "").toLowerCase().includes(text)));
+      .filter(f => !text || [f.from, f.to, f.from_city, f.to_city, f.flight].some(x => String(x || "").toLowerCase().includes(text)))
+      .filter(apOk)
+      .filter(priceOk);
     const tt = S.timetable || {};
     $("fares-empty").textContent = FL.length ? (list.length ? "" : "Ничего не найдено.")
       : tt.running ? `Загружаю расписание рейсов: ${tt.done} из ${tt.total}…` : "Рейсов пока нет.";
@@ -498,9 +744,9 @@ function renderFares() {
   }
 
   for (const dir of dirs) {
-    const group = rows.filter(p => (p.dir || "—") === dir).sort((a, b) => a.price - b.price);
+    const group = rows.filter(p => p.dir === dir).sort((a, b) => a.price - b.price);
     if (!group.length) continue;
-    if (!fsel.value) tb.insertAdjacentHTML("beforeend",
+    tb.insertAdjacentHTML("beforeend",
       `<tr class="group"><td colspan="6">${esc(dirTitle(dir))}</td></tr>`);
     for (const p of group) {
       const low = S.lows?.[p.key];
@@ -515,7 +761,7 @@ function renderFares() {
       const tr = document.createElement("tr");
       tr.className = "fare";
       tr.innerHTML = `
-        <td><b>${esc(p.from)}–${esc(p.to)}</b> <span class="muted">${esc(p.from_city || "")} → ${esc(p.to_city || "")}</span></td>
+        <td>${apHtml(p.from)}<span class="arr">–</span>${apHtml(p.to)} <span class="muted">${esc(p.from_city || "")} → ${esc(p.to_city || "")}</span></td>
         <td>${esc(fmtDepart(p.depart))}</td>
         <td class="num"><b>${money(p.price, p.currency)}</b>${tags}</td>
         <td class="num">${ch}</td>
@@ -580,19 +826,26 @@ function chartSvg(h, cur) {
   try { await loadState(); } catch (e) { $("st-err").textContent = "Сервер не отвечает: " + e.message; }
   await loadAirports();
   if (S) renderDirs(), renderFares();
-  // Раз в минуту, а пока грузится расписание - каждые 5 с (прогресс).
-  const poll = async () => {
-    try {
-      const s = await api("/api/state");
-      const changed = flightsStamp(s) !== flightsStamp(S);
-      S = s;
-      if (changed) { await loadFlights(); renderDirs(); renderFares(); }
-      renderStatus();
-    } catch {}
-    setTimeout(poll, S?.timetable?.running ? 5000 : 60000);
-  };
-  setTimeout(poll, S?.timetable?.running ? 5000 : 60000);
+  schedulePoll();
 })();
+
+// Раз в минуту, а пока грузится расписание - каждые 5 с (прогресс). Один таймер:
+// повторный вызов (кнопка, сохранение) переносит следующий опрос.
+let pollTimer = null;
+function schedulePoll(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, ms ?? (S?.timetable?.running ? 5000 : 60000));
+}
+async function poll() {
+  try {
+    const s = await api("/api/state");
+    const changed = flightsStamp(s) !== flightsStamp(S);
+    S = s;
+    if (changed) { await loadFlights(); renderDirs(); renderFares(); }
+    renderStatus();
+  } catch {}
+  schedulePoll();
+}
 </script>
 </body>
 </html>

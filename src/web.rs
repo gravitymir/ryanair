@@ -7,19 +7,23 @@
 //!   GET  /api/history?from=DUB&to=KRK - история цен маршрута
 //!   POST /api/config           - сохранить настройки (JSON как config.json)
 //!   POST /api/check            - проверить сейчас (в пределах дневного лимита)
+//!   POST /api/load             - догрузить расписание и цены по дням сейчас
 
 use crate::api;
 use crate::check;
 use crate::config::{Config, MAX_CHECKS_PER_DAY};
+use crate::dayprices;
 use crate::timetable;
 use chrono::{DateTime, Duration, Local, TimeZone};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 const PAGE: &str = include_str!("page.html");
+const ICON: &[u8] = include_bytes!("../assets/icon.ico");
 const MAX_BODY: usize = 64 * 1024;
 
 pub struct App {
@@ -42,6 +46,53 @@ impl App {
         let _guard = self.check_lock.try_lock().map_err(|_| "проверка уже идёт".to_string())?;
         check::run(&self.config(), &self.data)
     }
+}
+
+/// Догрузка расписания, затем цен по дням в отдельном потоке (минуты). Ничего не устарело -
+/// выходит сразу, без запросов. По расписанию (user = false): не во время уже идущей и не
+/// раньше часа после ошибки. По действию человека (настройки, «Загрузить сейчас»): без
+/// ожидания после ошибки, а идущая догрузка начинается заново с нынешними настройками.
+pub fn start_load(app: &Arc<App>, user: bool) {
+    let st = &app.tt;
+    if user {
+        *st.retry_after.lock().unwrap() = None;
+    } else if st.retry_after.lock().unwrap().map_or(false, |r| Local::now() < r) {
+        return;
+    }
+    if st.running.swap(true, Ordering::SeqCst) {
+        if user {
+            st.restart.store(true, Ordering::SeqCst);
+        }
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let st = &app.tt;
+        let result = loop {
+            st.restart.store(false, Ordering::SeqCst);
+            let cfg = app.config();
+            let r = timetable::refresh(&cfg, &app.data, st).and_then(|_| {
+                if st.interrupted() {
+                    Ok(0)
+                } else {
+                    dayprices::refresh(&cfg, &app.data, st)
+                }
+            });
+            if !st.interrupted() {
+                break r;
+            }
+            println!("настройки поменялись - догрузка заново");
+        };
+        match result {
+            Ok(_) => *st.error.lock().unwrap() = None,
+            Err(e) => {
+                eprintln!("{} {e}; повтор через час", Local::now().format("%H:%M"));
+                *st.error.lock().unwrap() = Some(e);
+                *st.retry_after.lock().unwrap() = Some(Local::now() + Duration::hours(1));
+            }
+        }
+        st.running.store(false, Ordering::SeqCst);
+    });
 }
 
 /// Последняя проверка по расписанию, не позже `now`.
@@ -225,16 +276,17 @@ fn state_json(app: &App) -> Value {
         "prices": prices,
         "lows": st["lows"],
         "config_path": app.cfg_path.display().to_string(),
-        "timetable": timetable::status_json(&app.data, &app.tt),
+        "timetable": timetable::status_json(&cfg, &app.data, &app.tt),
     })
 }
 
-fn handle(app: &App, mut stream: TcpStream) {
+fn handle(app: &Arc<App>, mut stream: TcpStream) {
     let Some(req) = read_request(&mut stream) else {
         return;
     };
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/") => respond(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE.as_bytes()),
+        ("GET", "/favicon.ico") => respond(&mut stream, "200 OK", "image/x-icon", ICON),
         ("GET", "/api/state") => json_ok(&mut stream, &state_json(app)),
         ("GET", "/api/flights") => {
             let st = check::load_state(&app.data);
@@ -264,6 +316,8 @@ fn handle(app: &App, mut stream: TcpStream) {
                     match cfg.save(&app.cfg_path) {
                         Ok(()) => {
                             *app.cfg.lock().unwrap() = cfg;
+                            // Новое направление - грузим сразу, а не после текущей догрузки.
+                            start_load(app, true);
                             json_ok(&mut stream, &state_json(app));
                         }
                         Err(e) => json_err(&mut stream, "500 Internal Server Error", &e),
@@ -276,6 +330,10 @@ fn handle(app: &App, mut stream: TcpStream) {
             Ok(_) => json_ok(&mut stream, &state_json(app)),
             Err(e) => json_err(&mut stream, "409 Conflict", &e),
         },
+        ("POST", "/api/load") => {
+            start_load(app, true);
+            json_ok(&mut stream, &state_json(app));
+        }
         _ => respond(&mut stream, "404 Not Found", "text/plain; charset=utf-8", "нет такой страницы".as_bytes()),
     }
 }

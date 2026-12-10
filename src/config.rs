@@ -8,7 +8,8 @@ use std::path::Path;
 /// Сколько проверок в день допустимо всего (по расписанию и кнопкой вместе).
 pub const MAX_CHECKS_PER_DAY: u32 = 2;
 
-/// Направление: код страны (2 буквы, "ie") или аэропорта (3 буквы, "DUB").
+/// Направление туда-обратно: from ⇄ to. Код страны (2 буквы, "ie") или аэропорта (3 буквы, "DUB").
+/// Для запросов разворачивается в два рейса-«плеча» (Config::legs): from -> to и to -> from.
 #[derive(Clone)]
 pub struct Direction {
     pub from: String,
@@ -46,7 +47,7 @@ impl Default for Config {
     fn default() -> Self {
         let d = |from: &str, to: &str| Direction { from: from.into(), to: to.into(), enabled: true };
         Config {
-            directions: vec![d("ie", "pl"), d("pl", "ie")],
+            directions: vec![d("ie", "pl")],
             days_ahead: 90,
             currency: "EUR".into(),
             check_at: vec![NaiveTime::from_hms_opt(9, 0, 0).unwrap()],
@@ -56,6 +57,19 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Включённые направления, развёрнутые в «плечи»: (ie ⇄ pl) -> ie->pl, pl->ie. Без повторов.
+    pub fn legs(&self) -> Vec<Direction> {
+        let mut out: Vec<Direction> = Vec::new();
+        for d in self.directions.iter().filter(|d| d.enabled) {
+            for (f, t) in [(&d.from, &d.to), (&d.to, &d.from)] {
+                if !out.iter().any(|x| &x.from == f && &x.to == t) {
+                    out.push(Direction { from: f.clone(), to: t.clone(), enabled: true });
+                }
+            }
+        }
+        out
+    }
+
     pub fn from_json(v: &Value) -> Result<Config, String> {
         let mut directions = Vec::new();
         for d in v["directions"].as_array().ok_or("нет списка directions")? {
@@ -64,10 +78,16 @@ impl Config {
             if from == to {
                 return Err(format!("{from} -> {to}: откуда и куда совпадают"));
             }
-            if directions.iter().any(|x: &Direction| x.from == from && x.to == to) {
-                continue; // повтор - молча убираем
+            let enabled = d["enabled"].as_bool().unwrap_or(true);
+            // Повтор или обратная сторона уже записанного (старый конфиг: ie->pl и pl->ie) -
+            // сливаем в одно направление туда-обратно.
+            if let Some(x) = directions.iter_mut().find(|x: &&mut Direction| {
+                (x.from == from && x.to == to) || (x.from == to && x.to == from)
+            }) {
+                x.enabled |= enabled;
+                continue;
             }
-            directions.push(Direction { from, to, enabled: d["enabled"].as_bool().unwrap_or(true) });
+            directions.push(Direction { from, to, enabled });
         }
 
         let mut check_at = Vec::new();
@@ -120,7 +140,12 @@ impl Config {
             Ok(text) => {
                 let v: Value =
                     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-                Config::from_json(&v).map_err(|e| format!("{}: {e}", path.display()))
+                let cfg = Config::from_json(&v).map_err(|e| format!("{}: {e}", path.display()))?;
+                // Записываем обратно в нынешнем виде (например, старые ie->pl + pl->ie -> одно ie ⇄ pl).
+                if cfg.to_json() != v {
+                    let _ = cfg.save(path);
+                }
+                Ok(cfg)
             }
             Err(_) => {
                 let cfg = Config::default();
@@ -136,5 +161,36 @@ impl Config {
         fs::write(&tmp, serde_json::to_string_pretty(&self.to_json()).unwrap())
             .and_then(|_| fs::rename(&tmp, path))
             .map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_one_way_config_merges_into_round_trips() {
+        let v = serde_json::json!({
+            "directions": [
+                {"from": "ie", "to": "pl", "enabled": true},
+                {"from": "pl", "to": "ie", "enabled": true},
+                {"from": "ie", "to": "hu", "enabled": true},
+            ],
+            "check_at": ["09:00"],
+        });
+        let cfg = Config::from_json(&v).unwrap();
+        let dirs: Vec<_> = cfg.directions.iter().map(|d| format!("{}-{}", d.from, d.to)).collect();
+        assert_eq!(dirs, ["ie-pl", "ie-hu"]);
+        let legs: Vec<_> = cfg.legs().iter().map(|d| format!("{}-{}", d.from, d.to)).collect();
+        assert_eq!(legs, ["ie-pl", "pl-ie", "ie-hu", "hu-ie"]);
+    }
+
+    #[test]
+    fn disabled_direction_has_no_legs() {
+        let v = serde_json::json!({
+            "directions": [{"from": "ie", "to": "pl", "enabled": false}],
+            "check_at": ["09:00"],
+        });
+        assert!(Config::from_json(&v).unwrap().legs().is_empty());
     }
 }

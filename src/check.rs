@@ -48,7 +48,8 @@ pub fn run(cfg: &Config, data: &Path) -> Result<String, String> {
     if done >= MAX_CHECKS_PER_DAY {
         return Err(format!("сегодня уже {done} проверки из {MAX_CHECKS_PER_DAY} - лимит"));
     }
-    let dirs: Vec<_> = cfg.directions.iter().filter(|d| d.enabled).collect();
+    // Плечи направлений туда-обратно: на каждое - один запрос.
+    let dirs = cfg.legs();
     if dirs.is_empty() {
         return Err("нет включённых направлений".into());
     }

@@ -13,12 +13,14 @@
 //! Не больше 2 проверок в день всего - по расписанию и кнопкой вместе.
 //! Отдельно раз в неделю - расписание всех рейсов по дням (timetable.rs, ~запрос на
 //! пару аэропортов и месяц, с паузами), чтобы на странице были все рейсы, а не только
-//! самые дешёвые.
+//! самые дешёвые. Затем раз в день - цена «от» на каждый день каждой пары аэропортов
+//! (dayprices.rs, запрос на пару и месяц), изменения цен копятся в data/dayprices_history.jsonl.
 //! Если ПК был выключен в час проверки, она выполнится сразу после запуска.
 
 mod api;
 mod check;
 mod config;
+mod dayprices;
 mod timetable;
 mod web;
 
@@ -57,35 +59,9 @@ fn scheduler(app: Arc<App>) {
                 }
             }
         }
-        start_timetable(&app);
+        web::start_load(&app, false);
         std::thread::sleep(std::time::Duration::from_secs(60));
     }
-}
-
-/// Догрузка расписания в отдельном потоке (может идти несколько минут), если не идёт уже
-/// и не ждём повтора после ошибки. Ничего не устарело - выходит сразу, без запросов.
-fn start_timetable(app: &Arc<App>) {
-    use std::sync::atomic::Ordering;
-    let st = &app.tt;
-    if st.retry_after.lock().unwrap().map_or(false, |r| Local::now() < r) {
-        return;
-    }
-    if st.running.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let st = &app.tt;
-        match timetable::refresh(&app.config(), &app.data, st) {
-            Ok(_) => *st.error.lock().unwrap() = None,
-            Err(e) => {
-                eprintln!("{} {e}; повтор через час", Local::now().format("%H:%M"));
-                *st.error.lock().unwrap() = Some(e);
-                *st.retry_after.lock().unwrap() = Some(Local::now() + chrono::Duration::hours(1));
-            }
-        }
-        st.running.store(false, Ordering::SeqCst);
-    });
 }
 
 fn main() {
